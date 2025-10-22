@@ -1,7 +1,7 @@
 # Capital Gains Tax Calculator - Business Logic
 # Portfolio management and tax calculation classes
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 
 
 class ValidationError(Exception):
@@ -23,17 +23,44 @@ class Operation:
 
     @classmethod
     def from_dict(cls, data):
-        """Create Operation from JSON dictionary with validation and decimal conversion"""
-        # Extract and convert values
-        operation = data["operation"]
-        price = Decimal(str(data["unit-cost"])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        quantity = int(data["quantity"])
+        """Create Operation from JSON dictionary with comprehensive validation"""
+        # Validate required fields are present
+        required_fields = ["operation", "unit-cost", "quantity"]
+        missing_fields = [field for field in required_fields if field not in data]
+        if missing_fields:
+            raise ValidationError(f"Missing required field(s): {', '.join(missing_fields)}")
 
-        # Validate price is positive
+        # Validate and normalize operation type (case-insensitive)
+        raw_operation = data["operation"]
+        if not isinstance(raw_operation, str):
+            raise ValidationError(f"operation must be a string, got {type(raw_operation).__name__}")
+
+        operation = raw_operation.lower().strip()
+        if operation not in ["buy", "sell"]:
+            raise ValidationError(f"Invalid operation '{raw_operation}'. Expected 'buy' or 'sell'")
+
+        # Validate and convert price
+        raw_price = data["unit-cost"]
+        try:
+            price = Decimal(str(raw_price))
+        except (ValueError, TypeError, InvalidOperation):
+            raise ValidationError(f"unit-cost must be a valid number, got '{raw_price}'")
+
         if price <= 0:
             raise ValidationError(f"unit-cost must be positive, got {price}")
 
-        # Validate quantity is positive
+        price = price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+        # Validate and convert quantity
+        raw_quantity = data["quantity"]
+        if not isinstance(raw_quantity, (int, float)):
+            raise ValidationError(f"quantity must be a number, got {type(raw_quantity).__name__}")
+
+        try:
+            quantity = int(raw_quantity)
+        except (ValueError, TypeError):
+            raise ValidationError(f"quantity must be convertible to integer, got '{raw_quantity}'")
+
         if quantity <= 0:
             raise ValidationError(f"quantity must be positive, got {quantity}")
 
