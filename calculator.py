@@ -4,6 +4,11 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 
+class ValidationError(Exception):
+    """Raised when operation validation fails"""
+    pass
+
+
 class Operation:
     """Stock market operation"""
     def __init__(self, operation, new_price, new_qty):
@@ -18,12 +23,21 @@ class Operation:
 
     @classmethod
     def from_dict(cls, data):
-        """Create Operation from JSON dictionary with proper decimal conversion"""
-        return cls(
-            operation=data["operation"],
-            new_price=Decimal(str(data["unit-cost"])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP),
-            new_qty=int(data["quantity"])
-        )
+        """Create Operation from JSON dictionary with validation and decimal conversion"""
+        # Extract and convert values
+        operation = data["operation"]
+        price = Decimal(str(data["unit-cost"])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        quantity = int(data["quantity"])
+
+        # Validate price is positive
+        if price <= 0:
+            raise ValidationError(f"unit-cost must be positive, got {price}")
+
+        # Validate quantity is positive
+        if quantity <= 0:
+            raise ValidationError(f"quantity must be positive, got {quantity}")
+
+        return cls(operation, price, quantity)
 
 
 class Portfolio:
@@ -58,7 +72,18 @@ class Portfolio:
         self.current_qty += operation.new_qty
 
     def _process_sell(self, operation):
-        """Process sell operation with tax calculation"""
+        """Process sell operation with state validation and tax calculation"""
+        # Validate cannot sell from empty portfolio
+        if self.current_qty == 0:
+            raise ValidationError("Cannot sell from empty portfolio")
+
+        # Validate sufficient holdings to prevent overselling
+        if operation.new_qty > self.current_qty:
+            raise ValidationError(
+                f"Cannot sell {operation.new_qty} shares. "
+                f"Portfolio only contains {self.current_qty} shares"
+            )
+
         # Calculate profit using current portfolio state
         profit = self._calculate_profit(operation)
 
